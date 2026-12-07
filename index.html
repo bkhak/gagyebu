@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리집 가계부</title>
+<!-- 홈 화면 앱 설정: 아이콘·이름·상태 막대 -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png">
+<meta name="apple-mobile-web-app-title" content="가계부">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2370cd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12346b" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<style>
+  /* 위·아래 안전 영역을 대시보드 색으로 채워 앱처럼 보이게 합니다 */
+  :root { --top: #2370cd; --bottom: #fbfcfd; --page: #f3f5f8; --ink: #191919; --sub: #666; --card: #fff; --line: rgba(11,11,11,.1); --accent: #257de0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --top: #12346b; --bottom: #171717; --page: #0b0b0b; --ink: #efefef; --sub: #9c9c9c; --card: #191919; --line: rgba(255,255,255,.1); --accent: #338ced; }
+  }
+  html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; -webkit-font-smoothing: antialiased; }
+  .inset-top { position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: var(--top); z-index: 2; }
+  .inset-bottom { position: fixed; left: 0; right: 0; bottom: 0; height: env(safe-area-inset-bottom); background: var(--bottom); z-index: 2; }
+  iframe { position: fixed; left: 0; top: env(safe-area-inset-top); width: 100%; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border: 0; display: block; background: var(--page); }
+
+  /* 불러오는 화면 */
+  .splash { position: fixed; inset: 0; display: grid; place-items: center; background: var(--top); z-index: 1; transition: opacity .25s; }
+  .splash.gone { opacity: 0; pointer-events: none; }
+  .splash[hidden] { display: none; }
+  .splash img { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  .splash p { color: #fff; opacity: .85; font-size: 14px; margin: 14px 0 0; text-align: center; }
+
+  /* 처음 설정 화면 */
+  .setup { display: none; min-height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 28px); max-width: 520px; margin: 0 auto; }
+  .setup.on { display: block; }
+  .setup .head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .setup .head img { width: 56px; height: 56px; border-radius: 13px; }
+  .setup h1 { font-size: 21px; margin: 0; }
+  .setup .head p { margin: 2px 0 0; color: var(--sub); font-size: 13px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .box label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+  .box textarea { width: 100%; box-sizing: border-box; min-height: 84px; font: inherit; font-size: 16px; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 10px; padding: 10px; resize: vertical; }
+  .box .err { color: #dc3c3d; font-size: 13px; margin-top: 8px; display: none; }
+  .btn { width: 100%; height: 50px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-size: 16px; font-weight: 650; margin-top: 12px; cursor: pointer; }
+  ol { margin: 0; padding-left: 1.2em; font-size: 14px; line-height: 1.65; }
+  ol b { font-weight: 650; }
+  .note { font-size: 12.5px; color: var(--sub); line-height: 1.6; margin: 10px 2px 0; }
+</style>
+</head>
+<body>
+  <div class="inset-top"></div>
+  <div class="inset-bottom"></div>
+
+  <div class="splash" id="splash" hidden>
+    <div><img src="apple-touch-icon.png" alt=""><p>불러오는 중…</p></div>
+  </div>
+
+  <main class="setup" id="setup">
+    <div class="head">
+      <img src="apple-touch-icon.png" alt="">
+      <div><h1>우리집 가계부</h1><p>홈 화면 앱 처음 설정</p></div>
+    </div>
+    <div class="box">
+      <label for="url">대시보드 주소</label>
+      <textarea id="url" placeholder="https://script.google.com/macros/s/…/exec?k=…" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <div class="err" id="err">주소가 맞지 않아요. …/exec?k= 로 이어지는 대시보드 주소 전체를 붙여넣어 주세요.</div>
+      <button class="btn" id="save" type="button">이 주소로 열기</button>
+    </div>
+    <div class="box">
+      <ol>
+        <li>지금 쓰는 대시보드 주소(<b>…/exec?k=…</b>)를 위 칸에 붙여넣고 <b>이 주소로 열기</b>를 누릅니다.</li>
+        <li>대시보드가 열리면 Safari <b>공유</b> 버튼 › <b>홈 화면에 추가</b>를 누릅니다.</li>
+        <li><b>웹 앱으로 열기</b>가 켜져 있는지 확인하고 <b>추가</b>를 누릅니다.</li>
+      </ol>
+      <p class="note">주소는 이 기기에만 저장되고, 이 페이지를 올린 서버로는 보내지 않아요. 주소를 바꾸려면 이 페이지 주소 끝에 #reset 을 붙여 여세요.</p>
+    </div>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+  var STORE = 'gagyebu.dashboard';
+  // 구글 Apps Script 웹 앱 주소만 받습니다 (개인 계정 /macros/s/…, Workspace 계정 /a/macros/도메인/s/…)
+  var VALID = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+|macros)\/s\/[\w-]+\/exec\?(?:.*&)?k=[^&]+/;
+
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function fromHash() {
+    var h = location.hash.replace(/^#/, '');
+    if (!h) return null;
+    var m = h.match(/(?:^|&)u=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  }
+
+  if (location.hash === '#reset') { set(STORE, null); history.replaceState(null, '', location.pathname); }
+  window.addEventListener('hashchange', function () {
+    if (location.hash === '#reset') { set(STORE, null); location.replace(location.pathname); }
+  });
+
+  var url = fromHash() || get(STORE);
+  if (url && VALID.test(url)) open(url); else setup(url);
+
+  function open(u) {
+    set(STORE, u);
+    // 홈 화면에 추가할 때 주소가 함께 저장되도록 #u=… 를 붙여 둡니다 (# 뒤는 서버로 전송되지 않음)
+    var want = '#u=' + encodeURIComponent(u);
+    if (location.hash !== want) history.replaceState(null, '', location.pathname + want);
+    var splash = document.getElementById('splash');
+    splash.hidden = false;
+    var f = document.createElement('iframe');
+    f.title = '우리집 가계부';
+    f.src = u;
+    f.addEventListener('load', function () { setTimeout(function () { splash.classList.add('gone'); }, 250); });
+    document.body.appendChild(f);
+    // 구글 서버가 늦게 응답해도 6초 뒤에는 화면을 보여 줍니다
+    setTimeout(function () { splash.classList.add('gone'); }, 6000);
+  }
+
+  function setup(prev) {
+    var box = document.getElementById('setup'), ta = document.getElementById('url'), err = document.getElementById('err');
+    box.classList.add('on');
+    if (prev) ta.value = prev;
+    document.getElementById('save').onclick = function () {
+      var u = ta.value.trim().replace(/\s+/g, '');
+      if (!VALID.test(u)) { err.style.display = 'block'; ta.focus(); return; }
+      box.classList.remove('on');
+      open(u);
+    };
+  }
+})();
+</script>
+</body>
+</html>
