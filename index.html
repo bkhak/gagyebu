@@ -110,12 +110,14 @@
     splash.hidden = false;
     // 상태 막대(위)·홈 막대(아래) 높이를 재서 대시보드에 sat·sab로 알려 줍니다
     var cs = getComputedStyle(document.getElementById('probe'));
-    var sat = Math.round(parseFloat(cs.paddingTop) || 0), sab = Math.round(parseFloat(cs.paddingBottom) || 0);
+    var rsat = Math.round(parseFloat(cs.paddingTop) || 0), rsab = Math.round(parseFloat(cs.paddingBottom) || 0);
+    // iOS가 홈 막대 높이를 실제(34pt)보다 크게 알려 줄 때가 있어 상한을 둡니다
+    var sat = Math.min(rsat, 64), sab = Math.min(rsab, 34);
     var box = document.createElement('div');
     box.className = 'frame';
     var f = document.createElement('iframe');
     f.title = '우리집 가계부';
-    f.src = u + '&app=1&sat=' + sat + '&sab=' + sab;
+    f.src = u + '&app=1&sat=' + sat + '&sab=' + sab + '&rsat=' + rsat + '&rsab=' + rsab + '&ih=' + window.innerHeight + '&sh=' + screen.height;
     f.addEventListener('load', function () { setTimeout(function () { splash.classList.add('gone'); }, 250); });
     box.appendChild(f);
     document.body.appendChild(box);
