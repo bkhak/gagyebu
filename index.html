@@ -15,18 +15,18 @@
 <meta name="theme-color" content="#12346b" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
 <style>
-  /* 위·아래 안전 영역을 대시보드 색으로 채워 앱처럼 보이게 합니다 */
-  :root { --top: #2370cd; --bottom: #fbfcfd; --page: #f3f5f8; --ink: #191919; --sub: #666; --card: #fff; --line: rgba(11,11,11,.1); --accent: #257de0; }
+  /* 대시보드를 화면 끝까지 채우고, 안전 영역(상태 막대·홈 막대) 높이는 재서 대시보드에 넘깁니다 */
+  :root { --top: #2370cd; --page: #f3f5f8; --ink: #191919; --sub: #666; --card: #fff; --line: rgba(11,11,11,.1); --accent: #257de0; }
   @media (prefers-color-scheme: dark) {
-    :root { --top: #12346b; --bottom: #171717; --page: #0b0b0b; --ink: #efefef; --sub: #9c9c9c; --card: #191919; --line: rgba(255,255,255,.1); --accent: #338ced; }
+    :root { --top: #12346b; --page: #0b0b0b; --ink: #efefef; --sub: #9c9c9c; --card: #191919; --line: rgba(255,255,255,.1); --accent: #338ced; }
   }
   html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; -webkit-font-smoothing: antialiased; }
-  .inset-top { position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: var(--top); z-index: 2; }
-  .inset-bottom { position: fixed; left: 0; right: 0; bottom: 0; height: env(safe-area-inset-bottom); background: var(--bottom); z-index: 2; }
-  iframe { position: fixed; left: 0; top: env(safe-area-inset-top); width: 100%; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); border: 0; display: block; background: var(--page); }
+  .probe { position: fixed; left: 0; top: 0; width: 0; visibility: hidden; pointer-events: none; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: var(--page); }
+  .frame iframe { width: 100%; height: 100%; border: 0; display: block; }
 
   /* 불러오는 화면 */
-  .splash { position: fixed; inset: 0; display: grid; place-items: center; background: var(--top); z-index: 1; transition: opacity .25s; }
+  .splash { position: fixed; inset: 0; display: grid; place-items: center; background: var(--top); z-index: 3; transition: opacity .25s; }
   .splash.gone { opacity: 0; pointer-events: none; }
   .splash[hidden] { display: none; }
   .splash img { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
@@ -50,8 +50,7 @@
 </style>
 </head>
 <body>
-  <div class="inset-top"></div>
-  <div class="inset-bottom"></div>
+  <div class="probe" id="probe"></div>
 
   <div class="splash" id="splash" hidden>
     <div><img src="apple-touch-icon.png" alt=""><p>불러오는 중…</p></div>
@@ -109,11 +108,17 @@
     if (location.hash !== want) history.replaceState(null, '', location.pathname + want);
     var splash = document.getElementById('splash');
     splash.hidden = false;
+    // 상태 막대(위)·홈 막대(아래) 높이를 재서 대시보드에 sat·sab로 알려 줍니다
+    var cs = getComputedStyle(document.getElementById('probe'));
+    var sat = Math.round(parseFloat(cs.paddingTop) || 0), sab = Math.round(parseFloat(cs.paddingBottom) || 0);
+    var box = document.createElement('div');
+    box.className = 'frame';
     var f = document.createElement('iframe');
     f.title = '우리집 가계부';
-    f.src = u;
+    f.src = u + '&app=1&sat=' + sat + '&sab=' + sab;
     f.addEventListener('load', function () { setTimeout(function () { splash.classList.add('gone'); }, 250); });
-    document.body.appendChild(f);
+    box.appendChild(f);
+    document.body.appendChild(box);
     // 구글 서버가 늦게 응답해도 6초 뒤에는 화면을 보여 줍니다
     setTimeout(function () { splash.classList.add('gone'); }, 6000);
   }
