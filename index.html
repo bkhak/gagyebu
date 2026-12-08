@@ -21,6 +21,8 @@
     :root { --top: #12346b; --page: #0b0b0b; --ink: #efefef; --sub: #9c9c9c; --card: #191919; --line: rgba(255,255,255,.1); --accent: #338ced; }
   }
   html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); font-family: system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif; -webkit-font-smoothing: antialiased; }
+  html.app, html.app body { overflow: hidden; overscroll-behavior: none; }
+  .vp { position: fixed; inset: 0; visibility: hidden; pointer-events: none; }
   .probe { position: fixed; left: 0; top: 0; width: 0; visibility: hidden; pointer-events: none; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   .frame { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: var(--page); }
   .frame iframe { width: 100%; height: 100%; border: 0; display: block; }
@@ -51,6 +53,7 @@
 </head>
 <body>
   <div class="probe" id="probe"></div>
+  <div class="vp" id="vp"></div>
 
   <div class="splash" id="splash" hidden>
     <div><img src="apple-touch-icon.png" alt=""><p>불러오는 중…</p></div>
@@ -108,21 +111,93 @@
     if (location.hash !== want) history.replaceState(null, '', location.pathname + want);
     var splash = document.getElementById('splash');
     splash.hidden = false;
-    // 상태 막대(위)·홈 막대(아래) 높이를 재서 대시보드에 sat·sab로 알려 줍니다
-    var cs = getComputedStyle(document.getElementById('probe'));
-    var rsat = Math.round(parseFloat(cs.paddingTop) || 0), rsab = Math.round(parseFloat(cs.paddingBottom) || 0);
-    // iOS가 홈 막대 높이를 실제(34pt)보다 크게 알려 줄 때가 있어 상한을 둡니다
-    var sat = Math.min(rsat, 64), sab = Math.min(rsab, 34);
+    document.documentElement.classList.add('app');
+    var m = measure();
     var box = document.createElement('div');
     box.className = 'frame';
     var f = document.createElement('iframe');
     f.title = '우리집 가계부';
-    f.src = u + '&app=1&sat=' + sat + '&sab=' + sab + '&rsat=' + rsat + '&rsab=' + rsab + '&ih=' + window.innerHeight + '&sh=' + screen.height;
-    f.addEventListener('load', function () { setTimeout(function () { splash.classList.add('gone'); }, 250); });
+    // 처음 값은 주소로, 그 뒤 바뀌는 값은 postMessage로 대시보드에 알려 줍니다
+    f.src = u + '&app=1&sat=' + m.top + '&sab=' + m.bottom + '&rsat=' + m.rt + '&rsab=' + m.rb + '&ih=' + m.ih + '&sh=' + m.sh;
+    f.addEventListener('load', function () { setTimeout(function () { splash.classList.add('gone'); }, 250); layout(); });
     box.appendChild(f);
     document.body.appendChild(box);
+    frameBox = box;
+    layout();
+    // 홈 화면 앱은 처음 몇백 ms 동안 안전 영역 값이 0으로 나올 때가 있어 여러 번 다시 잽니다
+    [300, 1000, 2500].forEach(function (t) { setTimeout(layout, t); });
+    ['resize', 'orientationchange', 'pageshow'].forEach(function (ev) { window.addEventListener(ev, function () { setTimeout(layout, 80); }); });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', function () { setTimeout(layout, 80); });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(heal, 80); });
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || typeof d !== 'object' || !d.gagyebu) return;
+      if (d.gagyebu === 'hello') { frameWin = e.source; send(measure()); }
+      if (d.gagyebu === 'blur') setTimeout(heal, 140);
+    });
     // 구글 서버가 늦게 응답해도 6초 뒤에는 화면을 보여 줍니다
     setTimeout(function () { splash.classList.add('gone'); }, 6000);
+  }
+
+  /* ── 홈 화면 앱 화면 맞추기 ──
+   * iOS 홈 화면 앱(웹 앱으로 열기)에서는
+   *  1) 실행 직후 안전 영역(상태 막대·홈 막대) 값이 0으로 나오거나,
+   *  2) 화면 높이가 상태 막대만큼 짧게 계산돼 아래에 빈 띠가 생기는 경우가 있습니다(키보드를 한 번 열고 닫은 뒤에도).
+   * 그래서 홈 화면 앱일 때는 실제 화면 크기(screen)로 대시보드 높이를 정하고,
+   * 0으로 나온 안전 영역은 기기 화면 크기로 짐작해 채웁니다. Safari에서 열면 이 보정은 하지 않습니다. */
+  var frameBox = null, frameWin = null;
+  function isStandalone() {
+    return window.navigator.standalone === true || !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  }
+  function measure() {
+    var cs = getComputedStyle(document.getElementById('probe'));
+    var rt = Math.round(parseFloat(cs.paddingTop) || 0), rb = Math.round(parseFloat(cs.paddingBottom) || 0);
+    var sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height);
+    var portrait = window.innerHeight >= window.innerWidth;
+    var st = isStandalone(), top = rt, bottom = rb;
+    if (st && portrait) {
+      var faceId = sh >= 812;                         // 홈 버튼 없는 아이폰
+      if (top < 20) top = sh >= 852 ? 59 : (faceId ? 47 : 20);   // 다이내믹 아일랜드 59 · 노치 47 · 홈 버튼 20
+      if (bottom < 10 && faceId) bottom = 34;
+    }
+    return { rt: rt, rb: rb, top: Math.min(top, 64), bottom: Math.min(bottom, 34), standalone: st, portrait: portrait,
+      full: st ? (portrait ? sh : sw) : 0, ih: window.innerHeight, vv: window.visualViewport ? Math.round(window.visualViewport.height) : 0, sh: sh };
+  }
+  function keyboardOpen() {
+    return !!(window.visualViewport && window.visualViewport.height < window.innerHeight - 120);
+  }
+  function layout() {
+    if (!frameBox) return;
+    var m = measure();
+    if (m.standalone && m.full) {
+      var h = Math.max(m.full, window.innerHeight);
+      document.documentElement.style.height = h + 'px';
+      document.body.style.height = h + 'px';
+      frameBox.style.position = 'absolute';
+      frameBox.style.bottom = 'auto';
+      frameBox.style.height = h + 'px';
+    } else {
+      document.documentElement.style.height = document.body.style.height = '';
+      frameBox.style.position = frameBox.style.bottom = frameBox.style.height = '';
+    }
+    if (!keyboardOpen() && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+    send(m);
+  }
+  /* 키보드를 닫은 뒤 iOS가 줄어든 화면 크기를 그대로 두는 문제: 전체 화면 요소를 한 번 숨겼다 보여 다시 계산하게 합니다 */
+  function heal() {
+    var vp = document.getElementById('vp');
+    vp.style.display = 'none'; void vp.offsetHeight; vp.style.display = '';
+    if (!keyboardOpen()) window.scrollTo(0, 0);
+    layout();
+  }
+  var lastSent = '';
+  function send(m) {
+    if (!frameWin) return;
+    var msg = { gagyebu: 'insets', top: m.top, bottom: m.bottom, info: m };
+    var key = JSON.stringify(msg);
+    if (key === lastSent) return;
+    lastSent = key;
+    try { frameWin.postMessage(msg, '*'); } catch (e) {}
   }
 
   function setup(prev) {
